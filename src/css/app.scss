@@ -1,0 +1,337 @@
+// Sistema de diseño global — dirección "Hoja de administración (MAR)"
+// Clínico, limpio y profesional · violeta/índigo · solo modo claro
+// ------------------------------------------------------------------
+
+:root {
+  --ink: #1e1b2e;
+  --ink-soft: #5b5876;
+  --ink-faint: #6b6880;
+
+  --paper: #f6f5fb;
+  --surface: #ffffff;
+  --surface-sunken: #f0eef8;
+
+  --line: #e6e3f1;
+  --line-strong: #d6d2e6;
+
+  --primary: #5b4fe0;
+  --primary-ink: #ffffff;
+  --primary-soft: #eeecfb;
+  --primary-soft-ink: #4a3fd0;
+
+  --teal: #0e9f9a;
+  --teal-soft: #e4f5f4;
+
+  --ok: #15803d;
+  --ok-soft: #e7f5ec;
+  --warn: #b45309;
+  --warn-soft: #fdf1df;
+  --bad: #b91c1c;
+  --bad-soft: #fbe9e9;
+
+  --radius: 12px;
+  --radius-sm: 9px;
+  --shadow-1: 0 1px 2px rgba(30, 27, 46, 0.05), 0 6px 18px rgba(30, 27, 46, 0.05);
+  --shadow-2: 0 2px 4px rgba(30, 27, 46, 0.06), 0 18px 40px rgba(30, 27, 46, 0.1);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html,
+body {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-feature-settings: 'kern' 1, 'liga' 1;
+}
+
+// Superficies del navegador que también forman parte del diseño
+::selection {
+  background: #d9d4fb;
+  color: var(--ink);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c8c3df transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #c8c3df;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: #b3add2;
+  background-clip: padding-box;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+a {
+  color: var(--primary);
+  text-underline-offset: 3px;
+}
+
+// Tipografía base
+h1,
+h2,
+h3 {
+  color: var(--ink);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+h1 {
+  font-size: clamp(1.5rem, 1.2rem + 1.4vw, 2rem);
+  margin: 0;
+}
+h2 {
+  font-size: 1.0625rem;
+  margin: 0;
+}
+.text-soft {
+  color: var(--ink-soft);
+}
+.text-faint {
+  color: var(--ink-faint);
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+// Layout de página
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 20px 96px;
+}
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 22px;
+}
+.page-sub {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+  margin-top: 3px;
+}
+.section-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 28px 0 12px;
+}
+
+// Botones
+.q-btn {
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.q-btn--rounded,
+.q-btn.q-btn--round {
+  border-radius: 50%;
+}
+
+// Tabla de datos (base compartida)
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.data-table th {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-faint);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+.data-table td {
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.data-table tbody tr:hover {
+  background: var(--surface-sunken);
+}
+
+// Chip de estado
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.status--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.status--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.status--bad {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.status--muted {
+  background: var(--surface-sunken);
+  color: var(--ink-soft);
+}
+.status--now {
+  background: var(--primary-soft);
+  color: var(--primary-soft-ink);
+}
+
+// Tarjeta de superficie (uso mínimo, sin anidar)
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+}
+
+// Entrada de página (un solo momento orquestado)
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.page-in {
+  animation: page-in 420ms var(--ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-in {
+    animation: none;
+  }
+}
+
+// Utilidades compartidas por las pantallas
+.table-scroll {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+}
+.med-name {
+  font-weight: 600;
+  color: var(--ink);
+}
+.stockcell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.stocknum {
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.num-c {
+  text-align: center;
+}
+.empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 22px;
+  background: var(--surface);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  color: var(--ink-soft);
+}
+.empty p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.q-dialog .q-card {
+  border-radius: var(--radius);
+}
+
+// Recetas / horarios
+.filters {
+  margin: 0 0 16px;
+}
+.sched {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sched__chip {
+  font-size: 0.75rem;
+  background: var(--surface-sunken);
+  border: 1px solid var(--line);
+  color: var(--ink-soft);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.obs {
+  font-size: 0.75rem;
+  margin-top: 5px;
+}
+.rea {
+  display: block;
+  font-size: 0.6875rem;
+  margin-top: 5px;
+}
+
+// Ajustes
+.settings-block {
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.settings-help {
+  font-size: 0.875rem;
+  margin: 6px 0 14px;
+  max-width: 66ch;
+}
+
+
+
