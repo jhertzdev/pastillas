@@ -5,17 +5,28 @@
         <div>
           <h1>Inventario</h1>
         </div>
-        <q-btn
-          color="primary"
-          unelevated
-          no-caps
-          icon="add"
-          label="Agregar medicamento"
-          @click="abrirMedicamento(null)"
-        />
+        <div class="head-actions">
+          <q-btn
+            outline
+            no-caps
+            color="primary"
+            icon="receipt_long"
+            label="Compras"
+            @click="ticketsAbierto = true"
+          />
+          <q-btn
+            color="primary"
+            unelevated
+            no-caps
+            icon="add"
+            label="Agregar medicamento"
+            @click="abrirMedicamento(null)"
+          />
+        </div>
       </header>
 
-      <div v-if="store.medicamentos.length" class="table-scroll">
+      <template v-if="store.medicamentos.length">
+      <div class="table-scroll">
         <table class="data-table">
           <thead>
             <tr>
@@ -30,6 +41,9 @@
             <tr v-for="m in store.medicamentos" :key="m.id">
               <td>
                 <span class="med-name">{{ nombreMedicamento(m) }}</span>
+                <div v-if="desdeTexto(m.id)" class="text-faint" style="font-size: 0.6875rem">
+                  {{ desdeTexto(m.id) }}
+                </div>
               </td>
               <td>
                 <div class="stockcell">
@@ -39,7 +53,10 @@
                   </span>
                 </div>
               </td>
-              <td class="num-c num">{{ realDe(m.id) }}</td>
+              <td class="num-c">
+                <span class="num">{{ realDe(m.id) }}</span>
+                <div class="text-faint" style="font-size: 0.6875rem">{{ realEstado(m.id) }}</div>
+              </td>
               <td>
                 <q-btn
                   flat
@@ -58,6 +75,9 @@
                   <q-btn flat dense round icon="fact_check" color="primary" aria-label="Conteo real" @click="abrirConteo(m)">
                     <q-tooltip>Conteo real</q-tooltip>
                   </q-btn>
+                  <q-btn flat dense round icon="history" color="primary" aria-label="Historial" @click="abrirHistorial(m)">
+                    <q-tooltip>Historial</q-tooltip>
+                  </q-btn>
                   <q-btn flat dense round icon="edit" color="grey-8" aria-label="Editar" @click="abrirMedicamento(m)">
                     <q-tooltip>Editar</q-tooltip>
                   </q-btn>
@@ -71,9 +91,36 @@
         </table>
       </div>
 
+        <div class="card-list">
+          <div v-for="m in store.medicamentos" :key="m.id" class="mcard">
+            <div class="mcard__head">
+              <span class="med-name">{{ nombreMedicamento(m) }}</span>
+              <span class="status" :class="'status--' + estadoStock(m.id)">{{ estadoLabel(m.id) }}</span>
+            </div>
+            <div v-if="desdeTexto(m.id)" class="text-faint" style="font-size: 0.75rem">
+              {{ desdeTexto(m.id) }}
+            </div>
+            <div class="mcard__row">
+              <span class="text-soft">
+                Stock <b class="num">{{ stockDe(m.id) }}</b> · real <b class="num">{{ realDe(m.id) }}</b>
+              </span>
+              <q-btn flat dense no-caps color="primary" :label="comprasLabel(m.id)" @click="abrirCompras(m)" />
+            </div>
+            <div class="text-faint" style="font-size: 0.75rem">{{ realEstado(m.id) }}</div>
+            <div class="mcard__actions">
+              <q-btn flat dense round icon="add_shopping_cart" color="primary" aria-label="Registrar compra" @click="abrirCompra(m)" />
+              <q-btn flat dense round icon="fact_check" color="primary" aria-label="Conteo real" @click="abrirConteo(m)" />
+              <q-btn flat dense round icon="history" color="primary" aria-label="Historial" @click="abrirHistorial(m)" />
+              <q-btn flat dense round icon="edit" color="grey-8" aria-label="Editar" @click="abrirMedicamento(m)" />
+              <q-btn flat dense round icon="delete" color="negative" aria-label="Eliminar" @click="eliminarMedicamento(m)" />
+            </div>
+          </div>
+        </div>
+      </template>
+
       <div v-else class="empty">
         <q-icon name="inventory_2" size="22px" />
-        <p>No hay medicamentos. Agregá el primero.</p>
+        <p>No hay medicamentos. Agrega el primero.</p>
       </div>
     </div>
 
@@ -117,103 +164,88 @@
 
     <!-- Diálogo: compra -->
     <q-dialog v-model="compraAbierta">
-      <q-card style="min-width: 340px">
+      <q-card class="compra-card">
         <q-card-section>
-          <div class="text-h6">Registrar compra</div>
-          <div class="text-subtitle2" v-if="compraMedicamento">
-            {{ nombreMedicamento(compraMedicamento) }}
+          <div class="text-h6">
+            {{ compraEditando ? 'Editar línea' : ticketEditando ? 'Editar compra' : 'Registrar compra' }}
+          </div>
+          <div
+            v-if="compraEditando && ticketDeLinea && ticketDeLinea.lineas.length > 1"
+            class="linea-ticket-note"
+          >
+            <q-icon name="receipt_long" size="18px" class="linea-ticket-note__icon" />
+            <span class="linea-ticket-note__text">
+              Esta línea pertenece a una compra de
+              {{ ticketDeLinea.lineas.length }} medicamentos.
+            </span>
+            <q-btn
+              flat
+              dense
+              no-caps
+              color="primary"
+              icon="edit"
+              label="Editar toda la compra"
+              class="linea-ticket-note__btn"
+              @click="editarTicketDeLinea"
+            />
           </div>
         </q-card-section>
-        <q-card-section class="q-pt-none">
-          <q-select
-            v-if="!compraMedicamento"
-            v-model="compraMedicamentoId"
-            :options="medicamentoOpciones"
-            label="Medicamento"
-            filled
-            emit-value
-            map-options
-            class="q-mb-sm"
-          />
-          <div class="row q-col-gutter-sm q-mb-xs">
-            <div class="col-6">
-              <q-input
-                v-model.number="compraCajas"
-                type="number"
-                label="Cajas"
-                filled
-                min="1"
-              />
-            </div>
-            <div class="col-6">
-              <q-input
-                v-model.number="compraCantidad"
-                type="number"
-                label="Tabletas por caja"
-                filled
-                min="1"
-              />
-            </div>
-          </div>
-          <div class="text-caption text-grey-7 q-mb-sm">
-            Total: <b>{{ totalTabletasForm }}</b> tableta(s)
-            · <b>${{ precioTotalForm.toFixed(2) }}</b>
-          </div>
-          <q-input
-            v-model="compraLaboratorio"
-            label="Laboratorio"
-            filled
-            class="q-mb-sm"
-          />
+        <q-card-section class="q-pt-none compra-body">
           <div class="row q-col-gutter-sm q-mb-sm">
-            <div class="col-6">
-              <q-input
-                v-model.number="compraPrecio"
-                type="number"
-                label="Precio unitario ($)"
-                filled
-                min="0"
-              />
-            </div>
-            <div class="col-6">
-              <q-input
-                v-model.number="compraPrecioBs"
-                type="number"
-                label="Precio (Bs)"
-                filled
-                min="0"
-              />
-            </div>
-          </div>
-          <div class="row q-col-gutter-sm q-mb-sm">
-            <div class="col-6">
-              <q-input
-                v-model.number="compraTasa"
-                type="number"
-                label="Tasa BCV (Bs/$)"
-                filled
-                min="0"
-                hint="1 $ = ? Bs"
-              />
-            </div>
             <div class="col-6">
               <q-input v-model="compraFarmacia" label="Farmacia" filled />
             </div>
+            <div class="col-6">
+              <q-input v-model="compraFecha" label="Fecha de compra" filled type="date" />
+            </div>
           </div>
+
           <q-input
-            v-model="compraFecha"
-            label="Fecha de compra"
+            v-model.number="compraTasa"
+            type="number"
+            label="Tasa BCV (Bs/$)"
             filled
-            type="date"
+            min="0"
+            hint="1 $ = ? Bs"
+            class="q-mb-sm"
           />
+
+          <RenglonCompra
+            v-for="(r, i) in renglones"
+            :key="r.id"
+            v-model="renglones[i]!"
+            :tasa="compraTasa || 0"
+            :medicamento-opciones="medicamentoOpciones"
+            :index="i"
+            :removible="renglones.length > 1 && !compraEditando"
+            :simple="!!compraEditando"
+            @remove="quitarRenglon(i)"
+          />
+
+          <q-btn
+            v-if="!compraEditando"
+            outline
+            no-caps
+            color="primary"
+            icon="add"
+            label="Agregar medicamento"
+            class="q-mb-sm"
+            @click="agregarRenglon"
+          />
+
+          <div class="compra-total">
+            <span>Total de la compra</span>
+            <span class="num">${{ totalCompra.toFixed(2) }}</span>
+          </div>
         </q-card-section>
         <q-card-actions align="right">
-          <q-btn flat label="Cancelar" color="grey" v-close-popup />
+          <q-btn flat no-caps label="Cancelar" color="grey" v-close-popup />
           <q-btn
-            flat
+            unelevated
+            no-caps
             label="Guardar"
             color="primary"
-            :disable="!compraMedicamentoId || !compraCantidad || !compraCajas"
+            :disable="!esCompraValida"
             @click="guardarCompra"
           />
         </q-card-actions>
@@ -268,7 +300,8 @@
         </q-card-section>
 
         <q-card-actions align="right">
-          <q-btn flat label="Cerrar" color="primary" v-close-popup />
+          <q-btn flat no-caps label="Editar" color="primary" @click="abrirEditarCompra(compraDetalle)" />
+          <q-btn flat label="Cerrar" color="grey" v-close-popup />
         </q-card-actions>
       </q-card>
     </q-dialog>
@@ -292,7 +325,7 @@
             >
               <q-item-section>
                 <q-item-label>
-                  <b class="num">{{ totalTabletasDe(c) }}</b> tabletas
+                  <b class="num">{{ totalTabletasDe(c) }}</b> {{ totalTabletasDe(c) === 1 ? 'tableta' : 'tabletas' }}
                   · ${{ c.precioUnitario.toFixed(2) }}/caja
                 </q-item-label>
                 <q-item-label caption>
@@ -301,16 +334,27 @@
                 </q-item-label>
               </q-item-section>
               <q-item-section side>
-                <span class="num" style="font-weight: 650">${{ c.precioTotal.toFixed(2) }}</span>
-                <q-btn
-                  dense
-                  flat
-                  round
-                  icon="delete"
-                  color="negative"
-                  aria-label="Eliminar compra"
-                  @click.stop="eliminarCompra(c.id)"
-                />
+                <div class="row items-center q-gutter-xs">
+                  <span class="num" style="font-weight: 650">${{ c.precioTotal.toFixed(2) }}</span>
+                  <q-btn
+                    dense
+                    flat
+                    round
+                    icon="edit"
+                    color="primary"
+                    aria-label="Editar compra"
+                    @click.stop="abrirEditarCompra(c)"
+                  />
+                  <q-btn
+                    dense
+                    flat
+                    round
+                    icon="delete"
+                    color="negative"
+                    aria-label="Eliminar compra"
+                    @click.stop="eliminarCompra(c.id)"
+                  />
+                </div>
               </q-item-section>
             </q-item>
           </q-list>
@@ -338,7 +382,16 @@
             {{ nombreMedicamento(conteoMedicamento) }}
           </div>
           <div class="text-caption text-grey-7 q-mb-md" v-if="conteoMedicamento">
-            Debería haber <b>{{ stockDe(conteoMedicamento.id) }}</b>.
+            Debería haber <b class="num">{{ stockDe(conteoMedicamento.id) }}</b>.
+          </div>
+          <div
+            v-if="deltaConteo !== null"
+            class="count-delta"
+            :class="deltaConteo === 0 ? 'count-delta--ok' : 'count-delta--warn'"
+          >
+            <template v-if="deltaConteo === 0">Cuadra exacto</template>
+            <template v-else-if="deltaConteo > 0">Sobran {{ deltaConteo }}</template>
+            <template v-else>Faltan {{ Math.abs(deltaConteo) }}</template>
           </div>
           <q-input
             v-model.number="conteoValor"
@@ -346,6 +399,7 @@
             label="Tabletas reales"
             filled
             min="0"
+            autofocus
           />
           <q-input v-model="conteoNota" label="Nota (opcional)" filled class="q-mt-sm" />
         </q-card-section>
@@ -361,6 +415,75 @@
         </q-card-actions>
       </q-card>
     </q-dialog>
+
+    <HistorialDialog v-model="historialAbierto" :medicamento="medicamentoHistorial" />
+
+    <!-- Diálogo: compras agrupadas (tickets) -->
+    <q-dialog v-model="ticketsAbierto">
+      <q-card class="tickets-card">
+        <q-card-section>
+          <div class="text-soft text-caption">Compras</div>
+          <div class="tickets-title">Tickets</div>
+        </q-card-section>
+        <q-card-section class="q-pt-none tickets-body">
+          <div v-if="tickets.length" class="tickets-list">
+            <div v-for="t in tickets" :key="t.ordenId" class="ticket">
+              <div class="ticket__head">
+                <div>
+                  <div class="med-name">{{ t.farmacia || '—' }}</div>
+                  <div class="text-faint" style="font-size: 0.75rem">
+                    {{ t.fechaCompra }} · {{ t.lineas.length }}
+                    {{ t.lineas.length === 1 ? 'medicamento' : 'medicamentos' }}
+                  </div>
+                </div>
+                <span class="num" style="font-weight: 650">${{ t.total.toFixed(2) }}</span>
+              </div>
+              <div class="ticket__lineas">
+                <div v-for="c in t.lineas" :key="c.id" class="ticket__linea text-soft">
+                  {{ nombreMedicamentoPorId(c.medicamentoId) }} · {{ totalTabletasDe(c) }}
+                  {{ totalTabletasDe(c) === 1 ? 'tableta' : 'tabletas' }} · ${{ c.precioTotal.toFixed(2) }}
+                </div>
+              </div>
+              <div class="ticket__actions">
+                <q-btn
+                  dense
+                  flat
+                  no-caps
+                  color="primary"
+                  icon="edit"
+                  label="Editar compra"
+                  @click="abrirEditarTicket(t)"
+                />
+                <q-btn
+                  dense
+                  flat
+                  no-caps
+                  color="negative"
+                  icon="delete"
+                  label="Eliminar compra"
+                  @click="confirmarEliminarTicket(t)"
+                />
+              </div>
+            </div>
+          </div>
+          <div v-else class="empty">
+            <q-icon name="receipt_long" size="22px" />
+            <p>Sin compras registradas.</p>
+          </div>
+        </q-card-section>
+        <q-card-actions class="tickets-actions">
+          <q-btn
+            flat
+            no-caps
+            label="Nueva compra"
+            color="primary"
+            icon="add"
+            @click="ticketsAbierto = false; abrirCompra(null)"
+          />
+          <q-btn flat no-caps label="Cerrar" color="grey" v-close-popup />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -368,7 +491,9 @@
 import { computed, ref, watch } from 'vue';
 import { useQuasar } from 'quasar';
 import { usePastillasStore } from '@/stores/pastillas';
-import { hoyISO } from '@/services/fechas';
+import { hoyISO, parseISO, fechaCorta } from '@/services/fechas';
+import HistorialDialog from '@/components/HistorialDialog.vue';
+import RenglonCompra, { type RenglonDraft } from '@/components/RenglonCompra.vue';
 import type { Medicamento, Compra } from '@/types';
 
 const $q = useQuasar();
@@ -401,7 +526,11 @@ function umbralDe(id: number): number {
   if (!rs.length) return 0;
   return Math.min(...rs.map((r) => r.umbralStockBajo));
 }
-function estadoStock(id: number): 'ok' | 'warn' | 'bad' {
+function tieneRecetaActiva(id: number): boolean {
+  return store.recetasActivas.some((r) => r.medicamentoId === id);
+}
+function estadoStock(id: number): 'ok' | 'warn' | 'bad' | 'muted' {
+  if (!tieneRecetaActiva(id)) return 'muted';
   const t = stockDe(id);
   if (t <= 0) return 'bad';
   if (t <= umbralDe(id)) return 'warn';
@@ -409,7 +538,30 @@ function estadoStock(id: number): 'ok' | 'warn' | 'bad' {
 }
 function estadoLabel(id: number): string {
   const e = estadoStock(id);
-  return e === 'bad' ? 'Agotado' : e === 'warn' ? 'Bajo' : 'OK';
+  if (e === 'muted') return 'Sin receta activa';
+  if (e === 'bad') return 'Agotado';
+  if (e === 'warn') return 'Bajo stock';
+  return 'Disponible';
+}
+function diasDesde(fecha: string): number {
+  const a = parseISO(hoyISO());
+  const b = parseISO(fecha);
+  return Math.round((a.getTime() - b.getTime()) / 86400000);
+}
+function realEstado(id: number): string {
+  const uc = store.stock.get(id)?.ultimoConteo;
+  if (!uc) return 'sin contar';
+  const d = diasDesde(uc.fecha);
+  const cuando = d <= 0 ? 'contado hoy' : `contado hace ${d} d`;
+  const dif = uc.diferencia;
+  return dif === 0 ? cuando : `${cuando} · ajustó ${dif > 0 ? '+' : ''}${dif}`;
+}
+
+function desdeTexto(id: number): string {
+  const rs = store.recetasActivas.filter((r) => r.medicamentoId === id);
+  if (!rs.length) return '';
+  const inicio = rs.map((r) => r.fechaInicio).sort()[0];
+  return inicio ? `desde el ${fechaCorta(inicio)}` : '';
 }
 function comprasLabel(id: number): string {
   const n = comprasDe(id).length;
@@ -454,76 +606,43 @@ function eliminarMedicamento(m: Medicamento) {
   });
 }
 
-// ---- Compra ----
+// ---- Compra (ticket con varios medicamentos) ----
 const compraAbierta = ref(false);
-const compraMedicamento = ref<Medicamento | null>(null);
-const compraMedicamentoId = ref<number | null>(null);
-const compraCantidad = ref<number | null>(null);
-const compraCajas = ref<number | null>(1);
-const compraLaboratorio = ref('');
-const compraPrecio = ref<number | null>(null);
-const compraPrecioBs = ref<number | null>(null);
-const compraTasa = ref(0);
+const compraEditando = ref<Compra | null>(null);
+const ticketEditando = ref<TicketCompra | null>(null);
 const compraFarmacia = ref('');
 const compraFecha = ref(hoyISO());
-
-// Controla qué campo editó el usuario por última vez ('$' o 'bs')
-const ultimoPrecio = ref<'$' | 'bs'>('$');
-let sincronizando = false;
-
-function aNumero(v: unknown): number | null {
-  if (v === null || v === undefined || v === '') return null;
-  const n = typeof v === 'number' ? v : Number(v);
-  return Number.isFinite(n) ? n : null;
-}
+const compraTasa = ref(0);
+const renglones = ref<RenglonDraft[]>([]);
 
 function redondear(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-// $ -> Bs
-watch(compraPrecio, (raw) => {
-  if (sincronizando) return;
-  const v = aNumero(raw);
-  sincronizando = true;
-  if (v != null) {
-    ultimoPrecio.value = '$';
-    compraPrecioBs.value = redondear(v * store.tasaBcv);
-  } else {
-    compraPrecioBs.value = null;
-  }
-  sincronizando = false;
-});
+function nuevoRenglon(medicamentoId: number | null = null): RenglonDraft {
+  return {
+    id: crypto.randomUUID(),
+    medicamentoId,
+    cajas: null,
+    tabletasPorCaja: null,
+    laboratorio: '',
+    precioUnitario: null,
+    precioBs: null,
+  };
+}
 
-// Bs -> $
-watch(compraPrecioBs, (raw) => {
-  if (sincronizando) return;
-  const v = aNumero(raw);
-  sincronizando = true;
-  if (v != null && store.tasaBcv > 0) {
-    ultimoPrecio.value = 'bs';
-    compraPrecio.value = redondear(v / store.tasaBcv);
-  } else if (v == null) {
-    compraPrecio.value = null;
-  }
-  sincronizando = false;
-});
+function agregarRenglon() {
+  renglones.value.push(nuevoRenglon());
+}
 
-// Tasa: se guarda globalmente y recalcula según el último campo editado
-watch(compraTasa, (raw) => {
-  const v = aNumero(raw);
-  if (v == null || v <= 0) return;
-  if (v !== store.tasaBcv) {
-    void store.actualizarTasaBcv(v);
-  }
-  if (sincronizando) return;
-  sincronizando = true;
-  if (ultimoPrecio.value === 'bs' && compraPrecioBs.value != null) {
-    compraPrecio.value = redondear(aNumero(compraPrecioBs.value)! / v);
-  } else if (compraPrecio.value != null) {
-    compraPrecioBs.value = redondear(aNumero(compraPrecio.value)! * v);
-  }
-  sincronizando = false;
+function quitarRenglon(i: number) {
+  renglones.value.splice(i, 1);
+}
+
+// La tasa se guarda globalmente
+watch(compraTasa, (v) => {
+  const n = Number(v) || 0;
+  if (n > 0 && n !== store.tasaBcv) void store.actualizarTasaBcv(n);
 });
 
 const medicamentoOpciones = computed(() =>
@@ -533,46 +652,138 @@ const medicamentoOpciones = computed(() =>
   })),
 );
 
-const totalTabletasForm = computed(() => {
-  const cajas = Number(compraCajas.value) || 0;
-  const porCaja = Number(compraCantidad.value) || 0;
-  return cajas * porCaja;
-});
+const totalCompra = computed(() =>
+  renglones.value.reduce(
+    (sum, r) => sum + (Number(r.precioUnitario) || 0) * (Number(r.cajas) || 0),
+    0,
+  ),
+);
 
-const precioTotalForm = computed(() => {
-  const unitario = Number(compraPrecio.value) || 0;
-  const cajas = Number(compraCajas.value) || 0;
-  return unitario * cajas;
-});
+const esCompraValida = computed(
+  () =>
+    renglones.value.length > 0 &&
+    renglones.value.every(
+      (r) =>
+        r.medicamentoId != null &&
+        Number(r.cajas) > 0 &&
+        Number(r.tabletasPorCaja) > 0,
+    ),
+);
 
 function abrirCompra(m: Medicamento | null) {
-  compraMedicamento.value = m;
-  compraMedicamentoId.value = m ? m.id : null;
-  compraCantidad.value = null;
-  compraCajas.value = 1;
-  compraLaboratorio.value = '';
-  compraPrecio.value = null;
-  compraPrecioBs.value = null;
-  compraTasa.value = store.tasaBcv;
+  compraEditando.value = null;
+  ticketEditando.value = null;
   compraFarmacia.value = '';
   compraFecha.value = hoyISO();
-  ultimoPrecio.value = '$';
+  compraTasa.value = store.tasaBcv;
+  renglones.value = [nuevoRenglon(m ? m.id : null)];
+  compraAbierta.value = true;
+}
+
+function abrirEditarCompra(c: Compra | null) {
+  if (!c) return;
+  compraEditando.value = c;
+  ticketEditando.value = null;
+  compraFarmacia.value = c.farmacia;
+  compraFecha.value = c.fechaCompra;
+  compraTasa.value = store.tasaBcv;
+  renglones.value = [
+    {
+      id: crypto.randomUUID(),
+      medicamentoId: c.medicamentoId,
+      cajas: c.cantidadCajas || 1,
+      tabletasPorCaja: c.cantidadTabletas,
+      laboratorio: c.laboratorio,
+      precioUnitario: c.precioUnitario,
+      precioBs:
+        store.tasaBcv > 0 ? redondear(c.precioUnitario * store.tasaBcv) : null,
+    },
+  ];
+  detalleAbierto.value = false;
+  comprasAbierto.value = false;
+  compraAbierta.value = true;
+}
+
+function abrirEditarTicket(t: TicketCompra) {
+  ticketEditando.value = t;
+  compraEditando.value = null;
+  compraFarmacia.value = t.farmacia;
+  compraFecha.value = t.fechaCompra;
+  compraTasa.value = store.tasaBcv;
+  renglones.value = t.lineas.map((c) => ({
+    id: crypto.randomUUID(),
+    compraId: c.id,
+    medicamentoId: c.medicamentoId,
+    cajas: c.cantidadCajas || 1,
+    tabletasPorCaja: c.cantidadTabletas,
+    laboratorio: c.laboratorio,
+    precioUnitario: c.precioUnitario,
+    precioBs:
+      store.tasaBcv > 0 ? redondear(c.precioUnitario * store.tasaBcv) : null,
+  }));
+  ticketsAbierto.value = false;
+  detalleAbierto.value = false;
+  comprasAbierto.value = false;
   compraAbierta.value = true;
 }
 
 async function guardarCompra() {
-  const unitario = Number(compraPrecio.value) || 0;
-  const cajas = Number(compraCajas.value) || 1;
-  await store.agregarCompra({
-    medicamentoId: compraMedicamentoId.value!,
-    cantidadTabletas: Number(compraCantidad.value) || 0,
-    cantidadCajas: cajas,
-    laboratorio: compraLaboratorio.value.trim(),
-    precioUnitario: unitario,
-    precioTotal: unitario * cajas,
-    farmacia: compraFarmacia.value.trim(),
-    fechaCompra: compraFecha.value || hoyISO(),
-  });
+  if (compraEditando.value) {
+    const r = renglones.value[0];
+    if (!r) return;
+    const unitario = Number(r.precioUnitario) || 0;
+    const cajas = Number(r.cajas) || 1;
+    await store.actualizarCompra(compraEditando.value.id, {
+      medicamentoId: r.medicamentoId!,
+      cantidadTabletas: Number(r.tabletasPorCaja) || 0,
+      cantidadCajas: cajas,
+      laboratorio: r.laboratorio.trim(),
+      precioUnitario: unitario,
+      precioTotal: unitario * cajas,
+      farmacia: compraFarmacia.value.trim(),
+      fechaCompra: compraFecha.value || hoyISO(),
+    });
+  } else if (ticketEditando.value) {
+    const filas = renglones.value.map((r) => {
+      const unitario = Number(r.precioUnitario) || 0;
+      const cajas = Number(r.cajas) || 1;
+      return {
+        compraId: r.compraId ?? null,
+        medicamentoId: r.medicamentoId!,
+        cantidadTabletas: Number(r.tabletasPorCaja) || 0,
+        cantidadCajas: cajas,
+        laboratorio: r.laboratorio.trim(),
+        precioUnitario: unitario,
+        precioTotal: unitario * cajas,
+      };
+    });
+    await store.guardarCompraTicket(
+      ticketEditando.value.ordenId,
+      filas,
+      compraFarmacia.value.trim(),
+      compraFecha.value || hoyISO(),
+    );
+  } else {
+    const filas = renglones.value.map((r) => {
+      const unitario = Number(r.precioUnitario) || 0;
+      const cajas = Number(r.cajas) || 1;
+      return {
+        medicamentoId: r.medicamentoId!,
+        cantidadTabletas: Number(r.tabletasPorCaja) || 0,
+        cantidadCajas: cajas,
+        laboratorio: r.laboratorio.trim(),
+        precioUnitario: unitario,
+        precioTotal: unitario * cajas,
+      };
+    });
+    await store.agregarCompra(
+      filas,
+      compraFarmacia.value.trim(),
+      compraFecha.value || hoyISO(),
+    );
+  }
+  compraEditando.value = null;
+  ticketEditando.value = null;
   compraAbierta.value = false;
 }
 
@@ -599,6 +810,72 @@ function abrirCompras(m: Medicamento) {
   comprasAbierto.value = true;
 }
 
+// ---- Historial ----
+const historialAbierto = ref(false);
+const medicamentoHistorial = ref<Medicamento | null>(null);
+
+function abrirHistorial(m: Medicamento) {
+  medicamentoHistorial.value = m;
+  historialAbierto.value = true;
+}
+
+// ---- Tickets (compras agrupadas por ordenId) ----
+const ticketsAbierto = ref(false);
+
+interface TicketCompra {
+  ordenId: string;
+  farmacia: string;
+  fechaCompra: string;
+  lineas: Compra[];
+  total: number;
+}
+
+const tickets = computed<TicketCompra[]>(() => {
+  const map = new Map<string, TicketCompra>();
+  for (const c of store.compras) {
+    const key = c.ordenId || `o-${c.id}`;
+    let t = map.get(key);
+    if (!t) {
+      t = {
+        ordenId: key,
+        farmacia: c.farmacia,
+        fechaCompra: c.fechaCompra,
+        lineas: [],
+        total: 0,
+      };
+      map.set(key, t);
+    }
+    t.lineas.push(c);
+    t.total += c.precioTotal;
+  }
+  return Array.from(map.values()).sort((a, b) =>
+    b.fechaCompra.localeCompare(a.fechaCompra),
+  );
+});
+
+// Ticket al que pertenece la línea que se está editando
+const ticketDeLinea = computed<TicketCompra | null>(() => {
+  if (!compraEditando.value) return null;
+  const ordenId = compraEditando.value.ordenId;
+  return tickets.value.find((t) => t.ordenId === ordenId) ?? null;
+});
+
+function editarTicketDeLinea() {
+  const t = ticketDeLinea.value;
+  if (t) abrirEditarTicket(t);
+}
+
+function confirmarEliminarTicket(t: TicketCompra) {
+  $q.dialog({
+    title: 'Eliminar compra',
+    message: `¿Eliminar esta compra (${t.lineas.length} medicamento(s))? Se descontará del stock.`,
+    ok: { label: 'Eliminar', color: 'negative' },
+    cancel: { label: 'Cancelar', color: 'grey' },
+  }).onOk(() => {
+    void store.eliminarCompraCompleta(t.ordenId);
+  });
+}
+
 // ---- Conteo ----
 const conteoAbierto = ref(false);
 const conteoMedicamento = ref<Medicamento | null>(null);
@@ -607,18 +884,31 @@ const conteoNota = ref('');
 
 function abrirConteo(m: Medicamento) {
   conteoMedicamento.value = m;
-  conteoValor.value = realDe(m.id);
+  conteoValor.value = null;
   conteoNota.value = '';
   conteoAbierto.value = true;
 }
 
+const deltaConteo = computed<number | null>(() => {
+  if (conteoValor.value == null || !conteoMedicamento.value) return null;
+  return Math.round(conteoValor.value) - stockDe(conteoMedicamento.value.id);
+});
+
 async function guardarConteo() {
   if (conteoMedicamento.value && conteoValor.value != null) {
-    await store.registrarConteo(
-      conteoMedicamento.value.id,
-      conteoValor.value,
-      conteoNota.value,
-    );
+    const id = conteoMedicamento.value.id;
+    const esperado = stockDe(id);
+    const real = Math.max(0, Math.round(conteoValor.value));
+    await store.registrarConteo(id, real, conteoNota.value);
+    const diff = real - esperado;
+    $q.notify({
+      type: diff === 0 ? 'positive' : 'warning',
+      message:
+        diff === 0
+          ? `Conteo guardado: ${real} · cuadra con lo esperado`
+          : `Conteo guardado: ${real} · esperado ${esperado} · ${diff > 0 ? '+' : ''}${diff}`,
+      position: 'top',
+    });
   }
   conteoAbierto.value = false;
 }

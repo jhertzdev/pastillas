@@ -22,9 +22,9 @@
   --teal: #0e9f9a;
   --teal-soft: #e4f5f4;
 
-  --ok: #15803d;
+  --ok: #14712f;
   --ok-soft: #e7f5ec;
-  --warn: #b45309;
+  --warn: #9c4a07;
   --warn-soft: #fdf1df;
   --bad: #b91c1c;
   --bad-soft: #fbe9e9;
@@ -322,6 +322,104 @@ h2 {
   margin-top: 5px;
 }
 
+// Formulario de compra (ticket con renglones)
+.compra-card {
+  width: 620px;
+  max-width: 96vw;
+  border-radius: var(--radius);
+}
+.compra-body {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+.linea-ticket-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: var(--primary-soft);
+  border-radius: 8px;
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+.linea-ticket-note__icon {
+  color: var(--primary);
+}
+.linea-ticket-note__text {
+  flex: 1 1 auto;
+}
+.linea-ticket-note__btn {
+  font-weight: 600;
+}
+.compra-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 650;
+  color: var(--ink);
+  padding: 10px 0 2px;
+  border-top: 1px solid var(--line);
+}
+
+// Tickets (compras agrupadas)
+.head-actions {
+  display: flex;
+  gap: 8px;
+}
+.tickets-card {
+  width: 460px;
+  max-width: 94vw;
+  border-radius: var(--radius);
+}
+.tickets-title {
+  font-size: 1.125rem;
+  font-weight: 650;
+  color: var(--ink);
+}
+.tickets-body {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.tickets-list {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ticket {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+}
+.ticket__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.ticket__lineas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.ticket__linea {
+  font-size: 0.8125rem;
+}
+.ticket__actions {
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.tickets-actions {
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+}
+
 // Ajustes
 .settings-block {
   padding: 20px;
@@ -331,6 +429,74 @@ h2 {
   font-size: 0.875rem;
   margin: 6px 0 14px;
   max-width: 66ch;
+}
+
+// Conteo: delta en vivo
+.count-delta {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+.count-delta--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.count-delta--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+// Variante móvil en tarjetas (reemplaza las tablas que recortan)
+.card-list {
+  display: none;
+  flex-direction: column;
+  gap: 10px;
+}
+.mcard {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  padding: 12px 14px;
+}
+.mcard__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.mcard__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.875rem;
+}
+.mcard__total {
+  margin-top: 6px;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+.mcard__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+@media (max-width: 720px) {
+  .table-scroll {
+    display: none;
+  }
+  .card-list {
+    display: flex;
+  }
 }
 
 

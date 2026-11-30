@@ -52,3 +52,11 @@ export const DIAS_SEMANA_NOMBRES: readonly string[] = [
 export const DIAS_SEMANA_ABREV: readonly string[] = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 
 export const TODOS_LOS_DIAS: DiaSemana[] = [0, 1, 2, 3, 4, 5, 6];
+
+/** Fecha corta legible, p. ej. "22 nov" */
+export function fechaCorta(iso: ISO8601): string {
+  return parseISO(iso).toLocaleDateString('es-ES', {
+    day: 'numeric',
+    month: 'short',
+  });
+}

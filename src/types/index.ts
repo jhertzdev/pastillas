@@ -22,6 +22,8 @@ export interface Medicamento {
 /** Una caja/tarro de pastillas comprada */
 export interface Compra {
   id: number;
+  /** Identifica el "ticket" de compra; varios renglones comparten el mismo */
+  ordenId: string;
   medicamentoId: number;
   /** Cantidad de tabletas que trae CADA caja */
   cantidadTabletas: number;
@@ -54,6 +56,8 @@ export interface Receta {
   pacienteId: number;
   medicamentoId: number;
   observaciones: string;
+  /** Desde cuándo se empezó a tomar (ISO local "YYYY-MM-DD") */
+  fechaInicio: ISO8601;
   estado: EstadoReceta;
   /**
    * Cuando está 'inactivo' y tiene fecha, es una pausa temporal:
@@ -68,13 +72,15 @@ export interface Receta {
   actualizadoEn: string;
 }
 
-/** Consumo de tabletas generado automáticamente por día y receta */
+/** Consumo de tabletas por día y medicamento (auto o manual) */
 export interface ConsumoDiario {
   id: number;
   fecha: ISO8601;
-  recetaId: number;
+  /** Receta que lo originó, o null si fue agregado manualmente */
+  recetaId: number | null;
   medicamentoId: number;
   tabletas: number;
+  origen: 'auto' | 'manual';
 }
 
 /** Conteo real de inventario (reconciliación real vs. teórico) */

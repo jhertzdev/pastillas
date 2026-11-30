@@ -24,6 +24,8 @@ import type {
 
 /** ¿La receta está activa en la fecha dada? */
 export function estaActivaEn(receta: Receta, fecha: ISO8601): boolean {
+  // No consume antes de la fecha de inicio
+  if (compararISO(fecha, receta.fechaInicio) < 0) return false;
   if (receta.estado === 'inactivo') {
     return (
       receta.fechaReactivacion != null &&
@@ -73,8 +75,18 @@ export async function procesarDia(fecha: ISO8601): Promise<void> {
   // Recetas activas en esta fecha (tras las reactivaciones)
   const activas = await db.recetas.where('estado').equals('activo').toArray();
 
+  // Medicamentos con consumo manual ese día: no se regenera automático
+  const manualesHoy = await db.consumoDiario
+    .where('fecha')
+    .equals(fecha)
+    .filter((c) => c.origen === 'manual')
+    .toArray();
+  const medsManuales = new Set(manualesHoy.map((c) => c.medicamentoId));
+
   const nuevos: Array<Omit<ConsumoDiario, 'id'>> = [];
   for (const r of activas) {
+    if (compararISO(fecha, r.fechaInicio) < 0) continue;
+    if (medsManuales.has(r.medicamentoId)) continue;
     const tabletas = tabletasEnFecha(r, fecha);
     if (tabletas <= 0) continue;
 
@@ -88,6 +100,7 @@ export async function procesarDia(fecha: ISO8601): Promise<void> {
       recetaId: r.id,
       medicamentoId: r.medicamentoId,
       tabletas,
+      origen: 'auto',
     });
   }
 
@@ -122,6 +135,67 @@ export async function procesarHastaHoy(): Promise<void> {
 }
 
 /**
+ * Regenera el consumo de UNA receta en un rango [desde, hasta] usando su
+ * estado actual. Sirve para el backfill de fechaInicio:
+ * - receta nueva con inicio en el pasado,
+ * - ajuste de límites al editar la fecha de inicio.
+ */
+export async function regenerarRangoReceta(
+  recetaId: number,
+  desde: ISO8601,
+  hasta: ISO8601,
+): Promise<void> {
+  if (compararISO(desde, hasta) > 0) return;
+
+  await db.consumoDiario
+    .where('recetaId')
+    .equals(recetaId)
+    .filter(
+      (c) =>
+        c.origen === 'auto' &&
+        compararISO(c.fecha, desde) >= 0 &&
+        compararISO(c.fecha, hasta) <= 0,
+    )
+    .delete();
+
+  const receta = await db.recetas.get(recetaId);
+  if (!receta) return;
+
+  const hoy = hoyISO();
+  const fin = compararISO(hasta, hoy) > 0 ? hoy : hasta;
+  if (compararISO(desde, fin) > 0) return;
+
+  // Días con consumo manual: no se regeneran
+  const manuales = await db.consumoDiario
+    .where('medicamentoId')
+    .equals(receta.medicamentoId)
+    .filter((c) => c.origen === 'manual')
+    .toArray();
+  const manualDates = new Set(manuales.map((c) => c.fecha));
+
+  const nuevos: Array<Omit<ConsumoDiario, 'id'>> = [];
+  let cursor = desde;
+  while (compararISO(cursor, fin) <= 0) {
+    if (!manualDates.has(cursor) && estaActivaEn(receta, cursor)) {
+      const tabletas = tabletasEnFecha(receta, cursor);
+      if (tabletas > 0) {
+        nuevos.push({
+          fecha: cursor,
+          recetaId,
+          medicamentoId: receta.medicamentoId,
+          tabletas,
+          origen: 'auto',
+        });
+      }
+    }
+    cursor = sumarDias(cursor, 1);
+  }
+  if (nuevos.length > 0) {
+    await db.consumoDiario.bulkAdd(nuevos);
+  }
+}
+
+/**
  * Recalcula el consumo de HOY borrando lo ya registrado y regenerándolo
  * con el estado actual de las recetas. Los días pasados no se tocan.
  */
@@ -129,7 +203,11 @@ export async function reprocesarHoy(): Promise<void> {
   const hoy = hoyISO();
   const ayer = sumarDias(hoy, -1);
 
-  await db.consumoDiario.where('fecha').equals(hoy).delete();
+  await db.consumoDiario
+    .where('fecha')
+    .equals(hoy)
+    .filter((c) => c.origen === 'auto')
+    .delete();
   await db.meta.put({ id: 'estado', ultimaFechaProcesada: ayer });
   await procesarHasta(hoy);
 }

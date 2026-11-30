@@ -31,7 +31,8 @@
         />
       </div>
 
-      <div v-if="recetasFiltradas.length" class="table-scroll">
+      <template v-if="recetasFiltradas.length">
+      <div class="table-scroll">
         <table class="data-table">
           <thead>
             <tr>
@@ -55,6 +56,7 @@
                   </span>
                 </div>
                 <div v-if="r.observaciones" class="text-faint obs">{{ r.observaciones }}</div>
+                <div v-if="r.fechaInicio" class="text-faint obs">desde el {{ fechaCorta(r.fechaInicio) }}</div>
               </td>
               <td>
                 <span class="status" :class="estadoClase(r)">{{ estadoTexto(r) }}</span>
@@ -85,6 +87,31 @@
           </tbody>
         </table>
       </div>
+
+        <div class="card-list">
+          <div v-for="r in recetasFiltradas" :key="r.id" class="mcard">
+            <div class="mcard__head">
+              <span class="med-name">{{ nombreMedicamento(r.medicamentoId) }}</span>
+              <span class="status" :class="estadoClase(r)">{{ estadoTexto(r) }}</span>
+            </div>
+            <div class="text-faint">{{ pacienteNombre(r.pacienteId) }}</div>
+            <div class="sched" style="margin-top: 6px">
+              <span v-for="(h, i) in r.horarios" :key="i" class="sched__chip">
+                {{ diasTexto(h.diasSemana) }} · {{ h.hora }} · {{ h.tabletasPorToma }}
+              </span>
+            </div>
+            <div v-if="r.fechaReactivacion" class="text-faint rea">reactiva {{ r.fechaReactivacion }}</div>
+            <div v-if="r.fechaInicio" class="text-faint rea">desde el {{ fechaCorta(r.fechaInicio) }}</div>
+            <div class="mcard__actions">
+              <q-btn v-if="r.estado === 'activo'" flat dense round icon="pause" color="warning" aria-label="Pausar" @click="abrirPausar(r)" />
+              <q-btn v-if="r.estado === 'activo'" flat dense round icon="stop_circle" color="grey-8" aria-label="Suspender" @click="suspender(r)" />
+              <q-btn v-if="r.estado === 'inactivo'" flat dense round icon="play_arrow" color="positive" aria-label="Activar" @click="activar(r)" />
+              <q-btn flat dense round icon="edit" color="primary" aria-label="Editar" @click="abrirEditar(r)" />
+              <q-btn flat dense round icon="delete" color="negative" aria-label="Eliminar" @click="eliminar(r)" />
+            </div>
+          </div>
+        </div>
+      </template>
 
       <div v-else class="empty">
         <q-icon name="medication" size="22px" />
@@ -129,7 +156,7 @@
 import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { usePastillasStore } from '@/stores/pastillas';
-import { DIAS_SEMANA_ABREV, aISO } from '@/services/fechas';
+import { DIAS_SEMANA_ABREV, aISO, fechaCorta } from '@/services/fechas';
 import RecetaFormDialog from '@/components/RecetaFormDialog.vue';
 import type { Receta } from '@/types';
 

@@ -11,7 +11,7 @@
         <h2>Tasa BCV</h2>
         <p class="text-soft settings-help">
           Tipo de cambio (bolívares por dólar) usado para calcular el precio en $
-          al registrar una compra. También podés cambiarla desde el formulario de
+          al registrar una compra. También puedes cambiarla desde el formulario de
           compra.
         </p>
         <div class="row items-center q-gutter-sm">
@@ -37,7 +37,7 @@
       <section class="panel settings-block">
         <h2>Respaldo</h2>
         <p class="text-soft settings-help">
-          Los datos se guardan localmente en este dispositivo. Exportalos para
+          Los datos se guardan localmente en este dispositivo. Exporta el respaldo para
           tener una copia de seguridad.
         </p>
         <div class="row q-gutter-sm">
@@ -64,7 +64,7 @@
         <h2>Procesamiento diario</h2>
         <p class="text-soft settings-help">
           Normalmente el día se procesa automáticamente al abrir la app.
-          Último día procesado: <b class="num">{{ store.ultimaFechaProcesada ?? '—' }}</b>
+          Último día procesado: <b class="num">{{ ultimaFechaTexto }}</b>
         </p>
         <q-btn
           color="primary"
@@ -88,13 +88,23 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useQuasar } from 'quasar';
 import { usePastillasStore } from '@/stores/pastillas';
-import { hoyISO } from '@/services/fechas';
+import { hoyISO, parseISO } from '@/services/fechas';
 
 const $q = useQuasar();
 const store = usePastillasStore();
+
+const ultimaFechaTexto = computed(() => {
+  const f = store.ultimaFechaProcesada;
+  if (!f) return '—';
+  return parseISO(f).toLocaleDateString('es-ES', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+});
 
 const inputArchivo = ref<HTMLInputElement | null>(null);
 

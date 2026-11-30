@@ -3,12 +3,13 @@ import { db } from '@/db/db';
 import {
   procesarHastaHoy,
   reprocesarHoy,
+  regenerarRangoReceta,
   calcularStock,
   consumoEnFecha,
   exportarDatos,
   importarDatos,
 } from '@/services/inventario';
-import { hoyISO } from '@/services/fechas';
+import { compararISO, hoyISO, sumarDias } from '@/services/fechas';
 import type {
   Paciente,
   Medicamento,
@@ -33,11 +34,26 @@ interface NuevaCompra {
   fechaCompra: string;
 }
 
+interface RenglonCompraInput {
+  medicamentoId: number;
+  cantidadTabletas: number;
+  cantidadCajas: number;
+  laboratorio: string;
+  precioUnitario: number;
+  precioTotal: number;
+}
+
+interface RenglonTicketInput extends RenglonCompraInput {
+  /** id de la fila existente a actualizar; null si es un renglón nuevo */
+  compraId: number | null;
+}
+
 interface NuevaReceta {
   id?: number;
   pacienteId: number;
   medicamentoId: number;
   observaciones: string;
+  fechaInicio: string;
   estado: EstadoReceta;
   fechaReactivacion: string | null;
   umbralStockBajo: number;
@@ -189,11 +205,78 @@ export const usePastillasStore = defineStore('pastillas', {
     },
 
     // ---- Compras ----
-    async agregarCompra(c: NuevaCompra) {
-      await db.compras.add({
-        ...c,
+    async agregarCompra(
+      renglones: RenglonCompraInput[],
+      farmacia: string,
+      fechaCompra: string,
+    ) {
+      const ordenId = crypto.randomUUID();
+      const ahora = new Date().toISOString();
+      const filas = renglones.map((r) => ({
+        ...r,
+        ordenId,
+        farmacia,
+        fechaCompra: fechaCompra || hoyISO(),
+        creadoEn: ahora,
+      }));
+      await db.compras.bulkAdd(filas);
+      await this.cargarTodo();
+    },
+    /**
+     * Guarda un ticket completo: actualiza los renglones existentes,
+     * agrega los nuevos y borra los que se quitaron.
+     */
+    async guardarCompraTicket(
+      ordenId: string,
+      renglones: RenglonTicketInput[],
+      farmacia: string,
+      fechaCompra: string,
+    ) {
+      const ahora = new Date().toISOString();
+      const existentes = await db.compras
+        .where('ordenId')
+        .equals(ordenId)
+        .toArray();
+
+      const idsMantener = new Set(
+        renglones
+          .map((r) => r.compraId)
+          .filter((id): id is number => id != null),
+      );
+      const aBorrar = existentes
+        .filter((c) => !idsMantener.has(c.id))
+        .map((c) => c.id);
+      if (aBorrar.length > 0) await db.compras.bulkDelete(aBorrar);
+
+      for (const r of renglones) {
+        const fila = {
+          medicamentoId: r.medicamentoId,
+          cantidadTabletas: r.cantidadTabletas,
+          cantidadCajas: r.cantidadCajas,
+          laboratorio: r.laboratorio,
+          precioUnitario: r.precioUnitario,
+          precioTotal: r.precioTotal,
+          farmacia,
+          fechaCompra: fechaCompra || hoyISO(),
+        };
+        if (r.compraId != null) {
+          await db.compras.update(r.compraId, fila);
+        } else {
+          await db.compras.add({ ...fila, ordenId, creadoEn: ahora });
+        }
+      }
+      await this.cargarTodo();
+    },
+    async actualizarCompra(id: number, c: NuevaCompra) {
+      await db.compras.update(id, {
+        medicamentoId: c.medicamentoId,
+        cantidadTabletas: c.cantidadTabletas,
+        cantidadCajas: c.cantidadCajas,
+        laboratorio: c.laboratorio,
+        precioUnitario: c.precioUnitario,
+        precioTotal: c.precioTotal,
+        farmacia: c.farmacia,
         fechaCompra: c.fechaCompra || hoyISO(),
-        creadoEn: new Date().toISOString(),
       });
       await this.cargarTodo();
     },
@@ -201,14 +284,19 @@ export const usePastillasStore = defineStore('pastillas', {
       await db.compras.delete(id);
       await this.cargarTodo();
     },
+    async eliminarCompraCompleta(ordenId: string) {
+      await db.compras.where('ordenId').equals(ordenId).delete();
+      await this.cargarTodo();
+    },
 
     // ---- Recetas ----
     async agregarReceta(r: NuevaReceta) {
       const ahora = new Date().toISOString();
-      await db.recetas.add({
+      const id = await db.recetas.add({
         pacienteId: r.pacienteId,
         medicamentoId: r.medicamentoId,
         observaciones: r.observaciones,
+        fechaInicio: r.fechaInicio,
         estado: r.estado,
         fechaReactivacion: r.fechaReactivacion,
         umbralStockBajo: r.umbralStockBajo,
@@ -216,22 +304,55 @@ export const usePastillasStore = defineStore('pastillas', {
         creadoEn: ahora,
         actualizadoEn: ahora,
       });
-      await reprocesarHoy();
+      const hoy = hoyISO();
+      if (compararISO(r.fechaInicio, hoy) < 0) {
+        // Backfill: cuenta desde el inicio real hasta hoy
+        await regenerarRangoReceta(id, r.fechaInicio, hoy);
+      } else {
+        await reprocesarHoy();
+      }
       await this.cargarTodo();
     },
 
     async actualizarReceta(r: NuevaReceta) {
       if (r.id == null) return;
-      await db.recetas.update(r.id, {
+      const id = r.id;
+      const vieja = await db.recetas.get(id);
+      await db.recetas.update(id, {
         pacienteId: r.pacienteId,
         medicamentoId: r.medicamentoId,
         observaciones: r.observaciones,
+        fechaInicio: r.fechaInicio,
         estado: r.estado,
         fechaReactivacion: r.fechaReactivacion,
         umbralStockBajo: r.umbralStockBajo,
         horarios: r.horarios,
         actualizadoEn: new Date().toISOString(),
       });
+
+      const hoy = hoyISO();
+      if (vieja) {
+        if (r.medicamentoId !== vieja.medicamentoId) {
+          // Cambió el medicamento: regenerar todo el historial de la receta
+          await regenerarRangoReceta(id, r.fechaInicio, hoy);
+        } else if (r.fechaInicio !== vieja.fechaInicio) {
+          // Ajustar solo el borde que cambió, preservando el historial intermedio
+          if (compararISO(r.fechaInicio, vieja.fechaInicio) < 0) {
+            await regenerarRangoReceta(
+              id,
+              r.fechaInicio,
+              sumarDias(vieja.fechaInicio, -1),
+            );
+          } else {
+            await regenerarRangoReceta(
+              id,
+              vieja.fechaInicio,
+              sumarDias(r.fechaInicio, -1),
+            );
+          }
+        }
+      }
+
       await reprocesarHoy();
       await this.cargarTodo();
     },
@@ -240,6 +361,97 @@ export const usePastillasStore = defineStore('pastillas', {
       await db.recetas.delete(id);
       await db.consumoDiario.where('recetaId').equals(id).delete();
       await reprocesarHoy();
+      await this.cargarTodo();
+    },
+
+    // ---- Consumo manual ----
+    async guardarConsumoDia(medicamentoId: number, fecha: string, tabletas: number) {
+      await db.consumoDiario
+        .where('medicamentoId')
+        .equals(medicamentoId)
+        .filter((c) => c.fecha === fecha)
+        .delete();
+      if (tabletas > 0) {
+        await db.consumoDiario.add({
+          fecha,
+          medicamentoId,
+          recetaId: null,
+          tabletas,
+          origen: 'manual',
+        });
+      }
+      await this.cargarTodo();
+    },
+    async eliminarConsumoDia(medicamentoId: number, fecha: string) {
+      await db.consumoDiario
+        .where('medicamentoId')
+        .equals(medicamentoId)
+        .filter((c) => c.fecha === fecha)
+        .delete();
+      await this.cargarTodo();
+    },
+    async reiniciarConsumo(
+      medicamentoId: number,
+      desde: 'hoy' | 'inicio' = 'hoy',
+    ) {
+      await db.consumoDiario
+        .where('medicamentoId')
+        .equals(medicamentoId)
+        .delete();
+      await db.ajustesStock
+        .where('medicamentoId')
+        .equals(medicamentoId)
+        .delete();
+
+      if (desde === 'inicio') {
+        // Recalcula el consumo completo desde el inicio de cada receta activa.
+        // Las recetas inactivas (pausadas/suspendidas) no generan consumo.
+        const recetas = await db.recetas
+          .where('medicamentoId')
+          .equals(medicamentoId)
+          .toArray();
+        const hoy = hoyISO();
+        for (const r of recetas) {
+          if (r.estado === 'activo') {
+            await regenerarRangoReceta(r.id, r.fechaInicio, hoy);
+          }
+        }
+      } else {
+        // Recalcula solo la dosis de HOY según las recetas activas.
+        await reprocesarHoy();
+      }
+      await this.cargarTodo();
+    },
+
+    /**
+     * Salta (o reanuda) la dosis de HOY de un medicamento.
+     * Saltar = registrar un consumo manual de 0 tabletas para hoy, que el
+     * motor respeta y no vuelve a generar automáticamente.
+     * Reanudar = quitar ese 0 manual y regenerar la dosis de hoy.
+     */
+    async saltarHoy(medicamentoId: number, saltar = true) {
+      const fecha = hoyISO();
+      if (saltar) {
+        await db.consumoDiario
+          .where('medicamentoId')
+          .equals(medicamentoId)
+          .filter((c) => c.fecha === fecha)
+          .delete();
+        await db.consumoDiario.add({
+          fecha,
+          medicamentoId,
+          recetaId: null,
+          tabletas: 0,
+          origen: 'manual',
+        });
+      } else {
+        await db.consumoDiario
+          .where('medicamentoId')
+          .equals(medicamentoId)
+          .filter((c) => c.fecha === fecha && c.origen === 'manual')
+          .delete();
+        await reprocesarHoy();
+      }
       await this.cargarTodo();
     },
 

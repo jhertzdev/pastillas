@@ -26,8 +26,8 @@
           <b class="num">{{ totalTomasHoy }}</b> tomas programadas
         </span>
         <span class="dayline__dot" aria-hidden="true">·</span>
-        <span class="dayline__item" :class="{ 'dayline__item--alerta': store.alertaStockBajo.length }">
-          <b class="num">{{ store.alertaStockBajo.length }}</b> avisos de stock
+        <span class="dayline__item" :class="{ 'dayline__item--alerta': avisosCount }">
+          <b class="num">{{ avisosCount }}</b> avisos de stock
         </span>
       </div>
 
@@ -38,36 +38,53 @@
           <span class="text-faint section-note">tomas del día · la hora es informativa</span>
         </div>
 
-        <div v-if="recetasHoy.length" class="table-scroll">
-          <table class="mar data-table">
-            <thead>
-              <tr>
-                <th class="mar__med">Medicamento</th>
-                <th>Paciente</th>
-                <th v-for="slot in slots" :key="slot" class="mar__slot">
-                  {{ slot }}
-                </th>
-                <th class="mar__total">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in recetasHoy" :key="r.id">
-                <td class="mar__med">
-                  <div class="med-name">{{ nombreMedicamentoPorId(r.medicamentoId) }}</div>
-                </td>
-                <td class="text-soft">{{ pacienteNombre(r.pacienteId) }}</td>
-                <td v-for="slot in slots" :key="slot" class="mar__cell">
-                  <span
-                    v-if="tabletasEnSlot(r, slot) > 0"
-                    class="dose"
-                  >{{ tabletasEnSlot(r, slot) }}</span>
-                  <span v-else class="dose dose--none" aria-hidden="true">—</span>
-                </td>
-                <td class="mar__total num">{{ totalReceta(r) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <template v-if="recetasHoy.length">
+          <div class="table-scroll">
+            <table class="mar data-table">
+              <thead>
+                <tr>
+                  <th class="mar__med">Medicamento</th>
+                  <th>Paciente</th>
+                  <th v-for="slot in slots" :key="slot" class="mar__slot">
+                    {{ slot }}
+                  </th>
+                  <th class="mar__total">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in recetasHoy" :key="r.id">
+                  <td class="mar__med">
+                    <div class="med-name">{{ nombreMedicamentoPorId(r.medicamentoId) }}</div>
+                  </td>
+                  <td class="text-soft">{{ pacienteNombre(r.pacienteId) }}</td>
+                  <td v-for="slot in slots" :key="slot" class="mar__cell">
+                    <span
+                      v-if="tabletasEnSlot(r, slot) > 0"
+                      class="dose"
+                    >{{ tabletasEnSlot(r, slot) }}</span>
+                    <span v-else class="dose dose--none" aria-hidden="true">—</span>
+                  </td>
+                  <td class="mar__total num">{{ totalReceta(r) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="card-list">
+            <div v-for="r in recetasHoy" :key="r.id" class="mcard">
+              <div class="mcard__head">
+                <span class="med-name">{{ nombreMedicamentoPorId(r.medicamentoId) }}</span>
+                <span class="text-faint">{{ pacienteNombre(r.pacienteId) }}</span>
+              </div>
+              <div class="sched">
+                <span v-for="(t, i) in tomasHoy(r)" :key="i" class="sched__chip">
+                  {{ t.hora }} · {{ t.tabletas }}
+                </span>
+              </div>
+              <div class="mcard__total">Total del día <b class="num">{{ totalReceta(r) }}</b></div>
+            </div>
+          </div>
+        </template>
 
         <div v-else class="empty">
           <q-icon name="event_available" size="22px" />
@@ -79,16 +96,14 @@
       <section aria-label="Inventario del día">
         <div class="section-title">
           <h2>Inventario del día</h2>
-          <span class="text-faint section-note">abre · consume · cierra (debería) · real</span>
+          <span class="text-faint section-note">stock actual</span>
         </div>
 
         <div v-if="relevantes.length" class="ledger">
           <div v-for="m in relevantes" :key="m.id" class="ledger__row">
             <div class="ledger__id">
               <span class="med-name">{{ nombreMedicamento(m) }}</span>
-              <span class="ledger__flow text-faint num">
-                {{ aperturaDe(m.id) }} → −{{ consumoDe(m.id) }} → {{ cierreDe(m.id) }}
-              </span>
+              <span class="ledger__flow text-faint">{{ contextoHoy(m.id) }}</span>
             </div>
 
             <div class="range" :class="'range--' + estadoStock(m.id)">
@@ -104,28 +119,49 @@
 
             <div class="ledger__nums">
               <span class="ledger__cierre num">{{ cierreDe(m.id) }}</span>
-              <span class="text-faint num">real {{ realDe(m.id) }}</span>
+              <span class="text-faint ledger__stock-label">en stock</span>
             </div>
 
             <span class="status" :class="'status--' + estadoStock(m.id)">{{ estadoLabel(m.id) }}</span>
 
-            <q-btn
-              flat
-              dense
-              round
-              icon="fact_check"
-              color="primary"
-              aria-label="Contar stock real"
-              @click="abrirConteo(m)"
-            >
-              <q-tooltip>Contar stock real</q-tooltip>
-            </q-btn>
+            <div class="ledger__actions">
+              <q-btn
+                v-if="tocaHoy(m.id)"
+                flat
+                dense
+                round
+                :color="saltadoHoy(m.id) ? 'primary' : 'grey-7'"
+                :aria-label="saltadoHoy(m.id) ? 'Reanudar la dosis de hoy' : 'Saltar la dosis de hoy'"
+                @click="alternarSaltar(m.id)"
+              >
+                <IconStepOver v-if="!saltadoHoy(m.id)" class="skip-ico" />
+                <q-icon v-else name="undo" size="22px" />
+                <q-tooltip>
+                  {{
+                    saltadoHoy(m.id)
+                      ? 'Reanudar la dosis de hoy'
+                      : 'Saltar la dosis de hoy (registra 0)'
+                  }}
+                </q-tooltip>
+              </q-btn>
+              <q-btn
+                flat
+                dense
+                round
+                icon="fact_check"
+                color="primary"
+                aria-label="Contar stock real"
+                @click="abrirConteo(m)"
+              >
+                <q-tooltip>Contar stock real</q-tooltip>
+              </q-btn>
+            </div>
           </div>
         </div>
 
         <div v-else class="empty">
           <q-icon name="inventory_2" size="22px" />
-          <p>No hay medicamentos todavía. Registrá compras en Inventario.</p>
+          <p>No hay medicamentos todavía. Registra compras en Inventario.</p>
         </div>
       </section>
 
@@ -139,6 +175,16 @@
               Debería haber <b class="num">{{ cierreDe(medicamentoConteo.id) }}</b>.
             </p>
 
+            <div
+              v-if="deltaConteo !== null"
+              class="count-delta"
+              :class="deltaConteo === 0 ? 'count-delta--ok' : 'count-delta--warn'"
+            >
+              <template v-if="deltaConteo === 0">Cuadra exacto</template>
+              <template v-else-if="deltaConteo > 0">Sobran {{ deltaConteo }}</template>
+              <template v-else>Faltan {{ Math.abs(deltaConteo) }}</template>
+            </div>
+
             <q-input
               v-model.number="conteoValor"
               type="number"
@@ -146,6 +192,7 @@
               filled
               min="0"
               inputmode="numeric"
+              autofocus
             />
             <q-input
               v-model="conteoNota"
@@ -174,10 +221,13 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useQuasar } from 'quasar';
 import { usePastillasStore } from '@/stores/pastillas';
-import { hoyISO, diaSemana } from '@/services/fechas';
+import { hoyISO, diaSemana, parseISO } from '@/services/fechas';
+import IconStepOver from '@/components/IconStepOver.vue';
 import type { Medicamento, Receta } from '@/types';
 
+const $q = useQuasar();
 const store = usePastillasStore();
 
 const hoy = hoyISO();
@@ -199,6 +249,14 @@ const relevantes = computed<Medicamento[]>(() => {
   for (const r of store.recetas) ids.add(r.medicamentoId);
   return store.medicamentos.filter((m) => ids.has(m.id));
 });
+
+const avisosCount = computed(
+  () =>
+    relevantes.value.filter((m) => {
+      const e = estadoStock(m.id);
+      return e === 'warn' || e === 'bad';
+    }).length,
+);
 
 function nombreMedicamento(m: Medicamento | null): string {
   return m ? store.nombreMedicamento(m) : '—';
@@ -228,6 +286,13 @@ function tabletasEnSlot(r: Receta, slot: string): number {
   return total;
 }
 
+function tomasHoy(r: Receta): { hora: string; tabletas: number }[] {
+  return r.horarios
+    .filter((h) => h.diasSemana.length === 0 || h.diasSemana.includes(dsHoy))
+    .sort((a, b) => a.hora.localeCompare(b.hora))
+    .map((h) => ({ hora: h.hora, tabletas: h.tabletasPorToma }));
+}
+
 const recetasHoy = computed<Receta[]>(() => {
   return store.recetasActivas.filter((r) => totalReceta(r) > 0);
 });
@@ -253,17 +318,29 @@ const totalTomasHoy = computed(() => {
 });
 
 // ---- Inventario: número y rango ----
-function aperturaDe(id: number): number {
-  return cierreDe(id) + consumoDe(id);
-}
 function consumoDe(id: number): number {
   return store.consumoHoy.get(id) ?? 0;
 }
 function cierreDe(id: number): number {
   return store.stock.get(id)?.teorico ?? 0;
 }
-function realDe(id: number): number {
-  return store.stock.get(id)?.real ?? cierreDe(id);
+
+// ¿Este medicamento tiene una dosis programada para hoy?
+function tocaHoy(id: number): boolean {
+  return recetasHoy.value.some((r) => r.medicamentoId === id);
+}
+// ¿Ya se saltó (0 manual) la dosis de hoy?
+function saltadoHoy(id: number): boolean {
+  return store.consumo.some(
+    (c) =>
+      c.medicamentoId === id &&
+      c.fecha === hoy &&
+      c.origen === 'manual' &&
+      c.tabletas === 0,
+  );
+}
+async function alternarSaltar(id: number) {
+  await store.saltarHoy(id, !saltadoHoy(id));
 }
 
 // Umbral: el menor entre las recetas activas del medicamento
@@ -283,7 +360,13 @@ function pctStock(id: number): number {
 function umbralPct(id: number): number {
   return Math.min(100, Math.max(0, (umbralDe(id) / escalaDe(id)) * 100));
 }
-function estadoStock(id: number): 'ok' | 'warn' | 'bad' {
+
+function tieneRecetaActiva(id: number): boolean {
+  return store.recetasActivas.some((r) => r.medicamentoId === id);
+}
+// 'muted' = sin receta activa (pausada/suspendida): no es una alarma roja
+function estadoStock(id: number): 'ok' | 'warn' | 'bad' | 'muted' {
+  if (!tieneRecetaActiva(id)) return 'muted';
   const c = cierreDe(id);
   if (c <= 0) return 'bad';
   if (c <= umbralDe(id)) return 'warn';
@@ -291,7 +374,35 @@ function estadoStock(id: number): 'ok' | 'warn' | 'bad' {
 }
 function estadoLabel(id: number): string {
   const e = estadoStock(id);
-  return e === 'bad' ? 'Agotado' : e === 'warn' ? 'Bajo' : 'OK';
+  if (e === 'muted') return 'Sin receta activa';
+  if (e === 'bad') return 'Agotado';
+  if (e === 'warn') return 'Bajo stock';
+  return 'Disponible';
+}
+
+function diasDesde(fecha: string): number {
+  const a = parseISO(hoyISO());
+  const b = parseISO(fecha);
+  return Math.round((a.getTime() - b.getTime()) / 86400000);
+}
+// Cuánto confiar en el número: hace cuánto fue el último conteo
+function confianza(id: number): string {
+  const uc = store.stock.get(id)?.ultimoConteo;
+  if (!uc) return 'sin contar';
+  const d = diasDesde(uc.fecha);
+  return d <= 0 ? 'contado hoy' : `contado hace ${d} d`;
+}
+
+// Línea de contexto: toma de hoy + confianza del conteo (sin signos negativos)
+function contextoHoy(id: number): string {
+  const partes: string[] = [];
+  if (saltadoHoy(id)) {
+    partes.push('Sin toma');
+  } else if (consumoDe(id) > 0) {
+    partes.push(`Toma ${consumoDe(id)}`);
+  }
+  partes.push(confianza(id));
+  return partes.join(' · ');
 }
 
 // ---- Conteo ----
@@ -302,14 +413,31 @@ const conteoNota = ref('');
 
 function abrirConteo(m: Medicamento) {
   medicamentoConteo.value = m;
-  conteoValor.value = realDe(m.id);
+  conteoValor.value = null;
   conteoNota.value = '';
   conteoAbierto.value = true;
 }
 
+const deltaConteo = computed<number | null>(() => {
+  if (conteoValor.value == null || !medicamentoConteo.value) return null;
+  return Math.round(conteoValor.value) - cierreDe(medicamentoConteo.value.id);
+});
+
 async function guardarConteo() {
   if (medicamentoConteo.value && conteoValor.value != null) {
-    await store.registrarConteo(medicamentoConteo.value.id, conteoValor.value, conteoNota.value);
+    const id = medicamentoConteo.value.id;
+    const esperado = cierreDe(id);
+    const real = Math.max(0, Math.round(conteoValor.value));
+    await store.registrarConteo(id, real, conteoNota.value);
+    const diff = real - esperado;
+    $q.notify({
+      type: diff === 0 ? 'positive' : 'warning',
+      message:
+        diff === 0
+          ? `Conteo guardado: ${real} · cuadra con lo esperado`
+          : `Conteo guardado: ${real} · esperado ${esperado} · ${diff > 0 ? '+' : ''}${diff}`,
+      position: 'top',
+    });
   }
   conteoAbierto.value = false;
 }
@@ -421,10 +549,21 @@ async function guardarConteo() {
   font-size: 0.75rem;
   line-height: 1.1;
 }
+.ledger__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.skip-ico {
+  font-size: 22px;
+}
 .ledger__cierre {
   font-size: 1.125rem;
   font-weight: 700;
   color: var(--ink);
+}
+.ledger__stock-label {
+  font-size: 0.6875rem;
 }
 .range {
   min-width: 0;
@@ -448,6 +587,9 @@ async function guardarConteo() {
 }
 .range--bad .range__fill {
   background: var(--bad);
+}
+.range--muted .range__fill {
+  background: var(--line-strong);
 }
 .range__mark {
   position: absolute;
@@ -490,6 +632,23 @@ async function guardarConteo() {
   font-size: 0.875rem;
   margin: 4px 0 14px;
 }
+.count-delta {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.8125rem;
+  font-weight: 650;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 12px;
+}
+.count-delta--ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.count-delta--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
 
 @media (max-width: 720px) {
   .ledger__row {
@@ -516,7 +675,7 @@ async function guardarConteo() {
     grid-area: state;
     justify-self: end;
   }
-  .ledger__row > .q-btn {
+  .ledger__row > .ledger__actions {
     grid-area: action;
     justify-self: end;
   }
